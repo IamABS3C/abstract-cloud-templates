@@ -34,6 +34,8 @@
 #    SECRET_NAME    secret name in the vault
 #    SECRET_YEARS   secret lifetime in years
 #    FORCE_ROTATE   'true' to mint a new secret regardless of the existing one
+#    APP_LOGO_B64   optional: a base64 PNG set as the app's logo (Graph PUT
+#                   /applications/{id}/logo); a failed upload only warns
 # =============================================================================
 set -euo pipefail
 
@@ -59,7 +61,20 @@ if [ "$KEY_VAULT_MODE" != "None" ] && { [ -z "$KV_NAME" ] || [ -z "$VAULT_URI" ]
   die "Key Vault name and URI are required when KEY_VAULT_MODE is $KEY_VAULT_MODE"
 fi
 
-TENANT_ID=$(az account show --query tenantId -o tsv) || die "cannot read tenant - is the script identity attached?"
+# retry CMD...: runs an idempotent az call up to 5 times with exponential backoff (5, 10, 20, 40 s), for Graph and ARM
+# throttling, replication lag and dropped connections. Its stdout is the command's. Never used for a create that a
+# retry could duplicate (app create): those are followed by a read instead.
+retry() {
+  local attempt=1 delay=5 out
+  while true; do
+    if out=$("$@" 2>/tmp/retry.err); then printf '%s' "$out"; return 0; fi
+    [ "$attempt" -ge 5 ] && { cat /tmp/retry.err >&2; return 1; }
+    warn "$(printf '%s ' "$1" "$2" "$3") failed (try $attempt/5), retrying in ${delay}s"
+    sleep "$delay"; attempt=$((attempt + 1)); delay=$((delay * 2))
+  done
+}
+
+TENANT_ID=$(retry az account show --query tenantId -o tsv) || die "cannot read tenant - is the script identity attached?"
 ok "tenant $TENANT_ID"
 
 # --- App registration -------------------------------------------------------
@@ -97,12 +112,12 @@ else
     || die "app creation failed - does the script identity hold Application.ReadWrite.All with admin consent?"
   ok "created app $APP_ID"
   sleep 15   # directory replication before the tag and the SP create
-  az rest --method PATCH --url "https://graph.microsoft.com/v1.0/applications(appId='${APP_ID}')" \
+  retry az rest --method PATCH --url "https://graph.microsoft.com/v1.0/applications(appId='${APP_ID}')" \
     --headers "Content-Type=application/json" --body "{\"tags\":[\"${MARKER}\"]}" -o none \
     || die "could not mark app $APP_ID as created by this template"
 fi
 [ -z "$APP_ID" ] && die "app id resolved empty"
-APP_OBJ_ID=$(az ad app show --id "$APP_ID" --query id -o tsv) || die "cannot read app object id for $APP_ID"
+APP_OBJ_ID=$(retry az ad app show --id "$APP_ID" --query id -o tsv) || die "cannot read app object id for $APP_ID"
 
 # --- Service principal ----------------------------------------------------
 # The DCR role assignments target the SP object id, so if this is skipped the
@@ -110,7 +125,9 @@ APP_OBJ_ID=$(az ad app show --id "$APP_ID" --query id -o tsv) || die "cannot rea
 log "Ensuring service principal"
 SP_ID=$(az ad sp show --id "$APP_ID" --query id -o tsv 2>/dev/null || true)
 if [ -z "$SP_ID" ] || [ "$SP_ID" = "None" ]; then
-  SP_ID=$(az ad sp create --id "$APP_ID" --query id -o tsv) || die "service principal creation failed"
+  # A create that failed after the directory made the SP is caught by the read that follows it.
+  SP_ID=$(az ad sp create --id "$APP_ID" --query id -o tsv 2>/dev/null || retry az ad sp show --id "$APP_ID" --query id -o tsv) \
+    || die "service principal creation failed"
   ok "created SP $SP_ID"
   # Longer wait here on purpose: the template assigns DCR RBAC to this object id
   # immediately afterwards, and RBAC on a freshly created SP is the classic
@@ -120,6 +137,42 @@ else
   ok "reusing SP $SP_ID"
 fi
 [ -z "$SP_ID" ] && die "service principal id resolved empty"
+
+# --- App logo (optional) ----------------------------------------------------
+# Entra shows the logo on App registrations and Enterprise applications. The PNG is
+# sent as binary by python3 (az rest sends a text body, and the deployment script
+# image has no curl); the Graph token reaches python3 on stdin, never the command
+# line. A failure warns and does not stop the deployment: the app works the same
+# without a logo.
+LOGO_URL=""
+if [ -n "${APP_LOGO_B64:-}" ]; then
+  log "Setting the app logo"
+  CODE=$(az account get-access-token --resource-type ms-graph --query accessToken -o tsv 2>/dev/null | python3 -c '
+import base64, os, sys, time, urllib.error, urllib.request
+token, body = sys.stdin.read().strip(), base64.b64decode(os.environ["APP_LOGO_B64"])
+code = "000"
+for attempt in range(3):
+    req = urllib.request.Request("https://graph.microsoft.com/v1.0/applications/" + sys.argv[1] + "/logo", data=body, method="PUT",
+                                 headers={"Authorization": "Bearer " + token, "Content-Type": "image/png"})
+    try:
+        code = str(urllib.request.urlopen(req, timeout=60).status)
+        break
+    except urllib.error.HTTPError as e:
+        code = str(e.code) + " " + e.read()[:200].decode("utf-8", "replace")
+    except Exception as e:
+        code = "000 " + str(e)[:200]
+    time.sleep(15)
+print(code)' "$APP_OBJ_ID" 2>&1 || echo "000 could not run the upload")
+  case "$CODE" in
+    2*) for attempt in 1 2 3 4 5 6; do
+          LOGO_URL=$(az ad app show --id "$APP_ID" --query info.logoUrl -o tsv 2>/dev/null || true)
+          [ -n "$LOGO_URL" ] && [ "$LOGO_URL" != "None" ] && break
+          LOGO_URL=""; sleep 10
+        done
+        ok "logo set (HTTP ${CODE%% *})${LOGO_URL:+, read back at $LOGO_URL}" ;;
+    *)  warn "could not set the app logo (HTTP $CODE); the app works without it" ;;
+  esac
+fi
 
 # --- Secret: rotate only when necessary, or defer to the customer ----------
 NEED_SECRET=false
@@ -251,10 +304,10 @@ fi
 
 # --- Verify what we actually created -------------------------------------
 log "Verifying"
-az ad app show --id "$APP_ID" --query displayName -o tsv >/dev/null || die "app not readable after creation"
-az ad sp show --id "$APP_ID" --query id -o tsv >/dev/null || die "service principal not readable after creation"
+retry az ad app show --id "$APP_ID" --query displayName -o tsv >/dev/null || die "app not readable after creation"
+retry az ad sp show --id "$APP_ID" --query id -o tsv >/dev/null || die "service principal not readable after creation"
 if [ "$KEY_VAULT_MODE" != "None" ]; then
-  az keyvault secret show --vault-name "$KV_NAME" --name "$SECRET_NAME" --query id -o tsv >/dev/null \
+  retry az keyvault secret show --vault-name "$KV_NAME" --name "$SECRET_NAME" --query id -o tsv >/dev/null \
     || die "secret not present in $KV_NAME after creation"
   ok "app, service principal and Key Vault secret all verified"
 else
@@ -270,6 +323,7 @@ cat > "$AZ_SCRIPTS_OUTPUT_PATH" <<JSON
   "keyVaultSecretUri": "${SECRET_URI}",
   "secretRotated": ${NEED_SECRET},
   "keyVaultMode": "${KEY_VAULT_MODE}",
+  "logoUrl": "${LOGO_URL}",
   "verified": true
 }
 JSON

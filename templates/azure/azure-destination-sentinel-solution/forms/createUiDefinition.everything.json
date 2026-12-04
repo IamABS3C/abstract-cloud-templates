@@ -6,7 +6,7 @@
     "config": {
       "isWizard": false,
       "basics": {
-        "description": "![Abstract Security](https://raw.githubusercontent.com/IamABS3C/abstract-cloud-templates/main/templates/azure/azure-destination-sentinel-solution/abstract-logo-black.svg)\n\n**Abstract Security for Microsoft Sentinel: one-deploy solution**\n\nAbstract Security: a security data pipeline and agentic SIEM in one platform. One Azure deployment that creates the Data Collection Endpoint, Data Collection Rule and tables that Abstract Security sends events to through the Logs Ingestion API, and installs Microsoft Sentinel content for that data.\n\n**Abstract Security for Microsoft Sentinel** sets up, in one deployment, everything Abstract needs to deliver data into Microsoft Sentinel. Choose the resource group that holds your Sentinel workspace, or a new one. Every field below explains what it sets, when to change it and what follows.",
+        "description": "![Abstract Security](https://raw.githubusercontent.com/IamABS3C/abstract-cloud-templates/main/templates/azure/azure-destination-sentinel-solution/abstract-logo-black.svg)\n\n**Abstract Security for Microsoft Sentinel: everything**\n\nAbstract Security: a security data pipeline and agentic SIEM in one platform. One Azure deployment that creates the Data Collection Endpoint, Data Collection Rule and tables that Abstract Security sends events to through the Logs Ingestion API, and installs Microsoft Sentinel content for that data.\n\nChoose the resource group that holds your Sentinel workspace, or a new one. Every field below explains what it sets, when to change it and what follows.",
         "subscription": {
           "resourceProviders": [
             "Microsoft.OperationalInsights",
@@ -1836,7 +1836,7 @@
                 "visible": "[not(and(or(or(equals('everything', 'dataplane'), equals('everything', 'dataplane-content'), equals('everything', 'everything')), and(equals('everything', 'custom'), bool('false'))), equals(basics('workspaceMode'), 'new')))]",
                 "options": {
                   "icon": "Info",
-                  "text": "[concat('Zscaler NSS web logs: ', 'table CommonSecurityLog ', if(empty(coalesce(coalesce(steps('vendors').on_vendors.tbl_zscaler_nss_web.properties, parse('{\"plan\":\"\",\"retentionInDays\":0,\"totalRetentionInDays\":0}')).plan, '')), 'is not in this workspace yet (the deployment creates it)', 'already exists'), '. Microsoft solution Zscaler Internet Access CCF: ', if(empty(coalesce(coalesce(first(filter(coalesce(steps('vendors').on_vendors.pkgApi.value, parse('[]')), (p) => equals(coalesce(p.properties, parse('{\"contentId\":\"\"}')).contentId, 'zscaler.zscaler_zia'))), parse('{\"location\":\"\",\"name\":\"\",\"isAbstract\":\"no\",\"properties\":{\"version\":\"\"}}')).properties, parse('{\"version\":\"\"}')).version), 'not installed. Install it from Microsoft Sentinel > Content hub to get its parsers, rules and workbooks.', concat('installed, version ', coalesce(coalesce(first(filter(coalesce(steps('vendors').on_vendors.pkgApi.value, parse('[]')), (p) => equals(coalesce(p.properties, parse('{\"contentId\":\"\"}')).contentId, 'zscaler.zscaler_zia'))), parse('{\"location\":\"\",\"name\":\"\",\"isAbstract\":\"no\",\"properties\":{\"version\":\"\"}}')).properties, parse('{\"version\":\"\"}')).version, '.')))]"
+                  "text": "[concat('Zscaler NSS web logs: ', 'table CommonSecurityLog ', if(empty(coalesce(coalesce(steps('vendors').on_vendors.tbl_zscaler_nss_web.properties, parse('{\"plan\":\"\",\"retentionInDays\":0,\"totalRetentionInDays\":0}')).plan, '')), 'is not in this workspace yet (the deployment creates it)', 'already exists'), '. Microsoft solution Zscaler Internet Access: ', if(empty(coalesce(coalesce(first(filter(coalesce(steps('vendors').on_vendors.pkgApi.value, parse('[]')), (p) => equals(coalesce(p.properties, parse('{\"contentId\":\"\"}')).contentId, 'zscaler.zscaler_zia'))), parse('{\"location\":\"\",\"name\":\"\",\"isAbstract\":\"no\",\"properties\":{\"version\":\"\"}}')).properties, parse('{\"version\":\"\"}')).version), 'not installed. Install it from Microsoft Sentinel > Content hub to get its parsers, rules and workbooks.', concat('installed, version ', coalesce(coalesce(first(filter(coalesce(steps('vendors').on_vendors.pkgApi.value, parse('[]')), (p) => equals(coalesce(p.properties, parse('{\"contentId\":\"\"}')).contentId, 'zscaler.zscaler_zia'))), parse('{\"location\":\"\",\"name\":\"\",\"isAbstract\":\"no\",\"properties\":{\"version\":\"\"}}')).properties, parse('{\"version\":\"\"}')).version, '.')))]"
                 }
               },
               {
@@ -1945,7 +1945,7 @@
                     {
                       "label": "Zscaler NSS web logs: CommonSecurityLog",
                       "value": "zscaler-nss-web",
-                      "description": "Fills CommonSecurityLog, the table Microsoft's Zscaler Internet Access CCF solution reads. Runs only on the csl family rule: tick csl under Family rules too."
+                      "description": "Fills CommonSecurityLog, the table Microsoft's Zscaler Internet Access solution reads. Runs only on the csl family rule: tick csl under Family rules too."
                     },
                     {
                       "label": "Syslog (ISC BIND, Sophos XG, Veeam): Syslog",
@@ -1976,10 +1976,19 @@
               {
                 "name": "installContentHubSolutions",
                 "type": "Microsoft.Common.CheckBox",
-                "label": "Also install each selected vendor's Microsoft solution from Content hub",
+                "label": "Also install each selected vendor's Microsoft solutions from Content hub",
                 "defaultValue": false,
-                "toolTip": "What: installs each selected vendor's Microsoft solution from Content hub, as Content hub > Install does. When: unless already installed. Consequence: adds connector pages, rule templates, hunting queries, workbooks and parsers, but no rule, table or polling connector; vendors with no recorded solution are listed in output contentHubSkippedLanes. Runs a script with Microsoft Sentinel Contributor here. Portal: Microsoft Sentinel > Content hub > Installed.",
+                "toolTip": "What: installs from Content hub each selected vendor's Microsoft solution and the solutions whose rules read its table (listed below). When: unless already installed. Consequence: connector pages, rule templates, hunting queries, workbooks and parsers; no rule, table or polling connector. Vendors with none are in output contentHubSkippedLanes. Runs a script with Microsoft Sentinel Contributor here. Portal: Microsoft Sentinel > Content hub > Installed.",
                 "visible": true
+              },
+              {
+                "name": "hubSets",
+                "type": "Microsoft.Common.InfoBox",
+                "visible": "[and(steps('vendors').on_vendors.installContentHubSolutions, not(empty(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')))))]",
+                "options": {
+                  "icon": "Info",
+                  "text": "[concat('Content hub solutions this installs: ', if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'okta'), 'Okta: Okta Single Sign-On. ', ''), if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'crowdstrike-hosts'), 'CrowdStrike Falcon hosts: CrowdStrike Falcon Endpoint Protection. ', ''), if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'csl-cef'), 'CEF sources: Common Event Format, Palo Alto PAN-OS, Cisco ASA, DNS Essentials, Network Session Essentials, Web Session Essentials, Threat Intelligence (NEW). ', ''), if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'csl-acs'), 'Cisco ASA, FortiGate and F5 ASM: Common Event Format, Cisco ASA, DNS Essentials, Network Session Essentials, Web Session Essentials, Threat Intelligence (NEW). ', ''), if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'syslog'), 'Syslog (Linux, Nutanix, Infoblox): Syslog, Network Session Essentials, Malware Protection Essentials, DNS Essentials. ', ''), if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'aws-cloudtrail'), 'AWS CloudTrail: Amazon Web Services, Multi Cloud Attack Coverage Essentials - Resource Abuse, Cloud Identity Threat Protection Essentials, Threat Intelligence (NEW). ', ''), if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'windows-securityevent'), 'Windows Security events: Windows Security Events, Microsoft Active Directory Tier Model, Endpoint Threat Protection Essentials, Malware Protection Essentials, Network Session Essentials, Threat Intelligence (NEW). ', ''), if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'crowdstrike-fdr'), 'CrowdStrike FDR (8 ASim tables): CrowdStrike Falcon Endpoint Protection, Network Session Essentials, DNS Essentials, Malware Protection Essentials, Threat Intelligence (NEW). ', ''), if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'aws-vpcflow'), 'AWS VPC Flow Logs: Network Session Essentials, Threat Intelligence (NEW). ', ''), if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'zscaler-nss-web'), 'Zscaler NSS web logs: Zscaler Internet Access, Web Session Essentials, Threat Intelligence (NEW). ', ''), if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'syslog-appliances'), 'Syslog (ISC BIND, Sophos XG, Veeam): ISC Bind, Sophos XG Firewall, Veeam App. ', ''), if(contains(coalesce(steps('vendors').on_vendors.nativeVendors, parse('[]')), 'cisco-umbrella'), 'Cisco Umbrella (web, DNS, firewall): CiscoUmbrella. ', ''))]"
+                }
               },
               {
                 "name": "laneFamilies",
@@ -2182,7 +2191,7 @@
                 "type": "Microsoft.Common.CheckBox",
                 "label": "Data connector tile",
                 "defaultValue": true,
-                "toolTip": "What: the 'Abstract Security (Security Data Pipeline)' tile in Microsoft Sentinel > Data connectors. Its status reads AbstractEventLogs_CL and Abstract rows in the ASim tables. Consequence: none on data; it only shows whether data is arriving. Portal: Microsoft Sentinel > Data connectors. When: keep on unless you do not want the tile.",
+                "toolTip": "What: the 'Abstract Security' tile in Microsoft Sentinel > Data connectors. Its status reads AbstractEventLogs_CL and Abstract rows in the ASim tables. Consequence: none on data; it only shows whether data is arriving. Portal: Microsoft Sentinel > Data connectors. When: keep on unless you do not want the tile.",
                 "visible": "[equals(basics('depth'), 'all')]"
               },
               {
@@ -2198,7 +2207,7 @@
                 "type": "Microsoft.Common.CheckBox",
                 "label": "Analytics rules (6)",
                 "defaultValue": true,
-                "toolTip": "What: 'Abstract Security - High or Critical event', 'Abstract - Repeated auth failures followed by success' and 'Abstract Security - Finding' (Abstract findings in ASimAlertEventLogs), and three health rules: 'Data stopped arriving', 'New source seen' and 'Ingestion errors'. They read AbstractEventLogs_CL and the ASim tables directly. Consequence: none until you turn one on below. When: keep on. Portal: Microsoft Sentinel > Analytics.",
+                "toolTip": "What: 'Abstract Security - High or Critical event', 'Abstract Security - Repeated auth failures followed by success' and 'Abstract Security - Finding' (Abstract findings in ASimAlertEventLogs), and three health rules: 'Data stopped arriving', 'New source seen' and 'Ingestion errors'. They read AbstractEventLogs_CL and the ASim tables directly. Consequence: none until you turn one on below. When: keep on. Portal: Microsoft Sentinel > Analytics.",
                 "visible": true
               },
               {
@@ -2246,7 +2255,7 @@
                 "type": "Microsoft.Common.CheckBox",
                 "label": "Hunting queries (4)",
                 "defaultValue": true,
-                "toolTip": "What: 'Rare or newly-seen product', 'High cumulative-risk identities', 'Daily value & reduction summary' and 'Sources stored only in the Abstract table'. Portal: Microsoft Sentinel > Hunting > Queries. When: keep on. Consequence: none on data; queries run only when someone opens them.",
+                "toolTip": "What: 'Rare or newly-seen product', 'High cumulative-risk identities', 'Daily volume and aggregation summary' and 'Sources stored only in the Abstract table'. Portal: Microsoft Sentinel > Hunting > Queries. When: keep on. Consequence: none on data; queries run only when someone opens them.",
                 "visible": "[equals(basics('depth'), 'all')]"
               },
               {
@@ -2254,13 +2263,13 @@
                 "type": "Microsoft.Common.CheckBox",
                 "label": "Workbook: Abstract Security for Microsoft Sentinel",
                 "defaultValue": true,
-                "toolTip": "What: one workbook with tabs for overview, sources and coverage, data health, security activity, detections and response, and cost and volume. Portal: Microsoft Sentinel > Workbooks > My workbooks. When: keep on. Consequence: none on data; opened on demand.",
+                "toolTip": "What: one workbook with eight tabs: the case, sources and coverage, data health, security activity, detections and response, cost and volume, compare workspaces, and how to use. Portal: Microsoft Sentinel > Workbooks > My workbooks. When: keep on. Consequence: none on data; opened on demand.",
                 "visible": "[equals(basics('depth'), 'all')]"
               },
               {
                 "name": "deployAutomationRules",
                 "type": "Microsoft.Common.CheckBox",
-                "label": "Automation rule: tag and prioritise Abstract incidents",
+                "label": "Automation rule: label Abstract incidents",
                 "defaultValue": true,
                 "toolTip": "What: labels incidents raised by this solution's rules. Consequence: none until it is turned on below. When: keep on. Portal: Microsoft Sentinel > Automation.",
                 "visible": "[equals(basics('depth'), 'all')]"
@@ -2270,7 +2279,7 @@
                 "type": "Microsoft.Common.CheckBox",
                 "label": "Turn the automation rules on",
                 "defaultValue": false,
-                "toolTip": "What: turns on the tag-and-prioritise rule and, when the Playbooks tab installs them, the rules that run Verdict and Tune at source. Consequence: they act on new incidents from this solution's rules. When: turn on once you have read what each rule does. Portal: Microsoft Sentinel > Automation.",
+                "toolTip": "What: turns on the labelling rule and, when the Playbooks tab installs them, the rules that run Verdict and Tune at source. Consequence: they act on new incidents from this solution's rules. When: turn on once you have read what each rule does. Portal: Microsoft Sentinel > Automation.",
                 "visible": true
               }
             ],
@@ -2443,7 +2452,7 @@
                     {
                       "label": "Zscaler NSS web logs: CommonSecurityLog",
                       "value": "zscaler-nss-web",
-                      "description": "Fills CommonSecurityLog, the table Microsoft's Zscaler Internet Access CCF solution reads. Runs only on the csl family rule: tick csl under Family rules too."
+                      "description": "Fills CommonSecurityLog, the table Microsoft's Zscaler Internet Access solution reads. Runs only on the csl family rule: tick csl under Family rules too."
                     },
                     {
                       "label": "Syslog (ISC BIND, Sophos XG, Veeam): Syslog",
@@ -3003,6 +3012,82 @@
                 "defaultValue": "24 hours"
               },
               {
+                "name": "verdictConfidenceThreshold",
+                "type": "Microsoft.Common.DropDown",
+                "label": "ASTRO Verdict: least confidence to act on",
+                "toolTip": "What: the ASTRO confidence at or above which the Verdict playbook records the verdict on the incident and acts on it. Below it the playbook only comments; a confidence of 0 is never acted on. Consequence: a lower value acts on weaker verdicts. When: keep 80 until you have reviewed ASTRO's verdicts for a while. Portal: Logic app Abstract-Verdict > Parameters.",
+                "multiLine": true,
+                "constraints": {
+                  "allowedValues": [
+                    {
+                      "label": "50%",
+                      "value": 50
+                    },
+                    {
+                      "label": "60%",
+                      "value": 60
+                    },
+                    {
+                      "label": "70%",
+                      "value": 70
+                    },
+                    {
+                      "label": "80%",
+                      "value": 80
+                    },
+                    {
+                      "label": "90%",
+                      "value": 90
+                    },
+                    {
+                      "label": "95%",
+                      "value": 95
+                    },
+                    {
+                      "label": "100%",
+                      "value": 100
+                    }
+                  ],
+                  "required": true
+                },
+                "visible": "[steps('playbooks').on_playbooks.deployPlaybooks]",
+                "defaultValue": "80%"
+              },
+              {
+                "name": "verdictCloseBenign",
+                "type": "Microsoft.Common.CheckBox",
+                "label": "ASTRO Verdict: close benign and false-positive incidents",
+                "defaultValue": false,
+                "toolTip": "What: lets the Verdict playbook close an incident whose verdict is benign or a false positive at or above the confidence above, with the matching classification. Consequence: off, it only comments. When: once you trust ASTRO's benign verdicts at this confidence. Portal: Logic app Abstract-Verdict > Parameters.",
+                "visible": "[steps('playbooks').on_playbooks.deployPlaybooks]"
+              },
+              {
+                "name": "kvSecretConnectionKey",
+                "type": "Microsoft.Common.InfoBox",
+                "visible": "[and(steps('playbooks').on_playbooks.deployPlaybooks, equals(steps('playbooks').on_playbooks.apiKeyMode, 'secret'))]",
+                "options": {
+                  "icon": "Warning",
+                  "text": "With a secret you already have, the deployment cannot read the key: after it, set the key on each of the three API connections abstractsecurity-Abstract-Enrich-Incident, -Abstract-Verdict and -Abstract-Tune-At-Source (API connection > Edit API connection > API key: Bearer and the key), or each playbook run fails with HTTP 401 and comments that on the incident. Choose 'In a new Key Vault' or 'In an existing Key Vault' to have the deployment set it."
+                }
+              },
+              {
+                "name": "kvTemplateDeploymentBlock",
+                "type": "Microsoft.Common.TextBox",
+                "label": "Key Vault: template deployment is off",
+                "toolTip": "The playbooks' Abstract connections read the key from this vault through a Key Vault reference, which Azure refuses while the vault's 'Azure Resource Manager for template deployment' is off. Turn it on (Key vault > Settings > Access configuration), then reopen this form, or choose 'In a new Key Vault'.",
+                "placeholder": "The playbooks' Abstract connections read the key from this vault through a Key Vault reference, which Azure refuses while the vault's 'Azure Resource Manager for template deployment' is off. Turn it on (Key vault > Settings > Access configuration), then reopen this form, or choose 'In a new Key Vault'.",
+                "constraints": {
+                  "required": true,
+                  "validations": [
+                    {
+                      "isValid": "[equals(1, 2)]",
+                      "message": "The playbooks' Abstract connections read the key from this vault through a Key Vault reference, which Azure refuses while the vault's 'Azure Resource Manager for template deployment' is off. Turn it on (Key vault > Settings > Access configuration), then reopen this form, or choose 'In a new Key Vault'."
+                    }
+                  ]
+                },
+                "visible": "[and(steps('playbooks').on_playbooks.deployPlaybooks, equals(steps('playbooks').on_playbooks.apiKeyMode, 'existing'), not(empty(coalesce(steps('playbooks').on_playbooks.kvExisting, ''))), not(coalesce(coalesce(first(filter(coalesce(steps('playbooks').on_playbooks.kvListApi.value, parse('[]')), (v) => equals(toLower(v.name), toLower(coalesce(steps('playbooks').on_playbooks.kvExisting, ''))))), parse('{\"location\":\"\",\"name\":\"\",\"isAbstract\":\"no\",\"properties\":{\"version\":\"\"}}')).properties.enabledForTemplateDeployment, bool('false'))))]"
+              },
+              {
                 "name": "raApi",
                 "type": "Microsoft.Solutions.ArmApiControl",
                 "request": {
@@ -3111,6 +3196,8 @@
       "abstractVendorAccountId": "[if(and(or(or(equals('everything', 'dataplane'), equals('everything', 'dataplane-content'), equals('everything', 'everything')), and(equals('everything', 'custom'), bool('false'))), steps('app').on_app.createAbstractDestination), coalesce(steps('app').on_app.destVendorAccountId, ''), coalesce(steps('playbooks').on_playbooks.abstractVendorAccountId, ''))]",
       "keyVaultSecretUri": "[if(and(or(or(equals('everything', 'dataplane'), equals('everything', 'dataplane-content'), equals('everything', 'everything')), and(equals('everything', 'custom'), bool('false'))), steps('app').on_app.createAbstractDestination), '', if(and(steps('playbooks').on_playbooks.deployPlaybooks, equals(steps('playbooks').on_playbooks.apiKeyMode, 'later')), coalesce(coalesce(coalesce(coalesce(steps('playbooks').on_playbooks.pb_enrich.properties, parse('{\"parameters\":{\"keyVaultSecretUri\":{\"value\":\"\"}}}')).parameters, parse('{\"keyVaultSecretUri\":{\"value\":\"\"}}')).keyVaultSecretUri, parse('{\"value\":\"\"}')).value, ''), if(not(and(steps('playbooks').on_playbooks.deployPlaybooks, equals(steps('playbooks').on_playbooks.apiKeyMode, 'secret'))), '', if(equals(steps('playbooks').on_playbooks.kvMode, 'pick'), if(empty(coalesce(steps('playbooks').on_playbooks.kvSecret, '')), '', concat(steps('playbooks').on_playbooks.kvSecret, '?api-version=7.4')), if(equals(steps('playbooks').on_playbooks.kvMode, 'manual'), steps('playbooks').on_playbooks.kvUriManual, '')))))]",
       "lookbackHours": "[if(equals(basics('depth'), 'all'), coalesce(steps('playbooks').on_playbooks.lookbackHours, 24), 24)]",
+      "verdictConfidenceThreshold": "[coalesce(steps('playbooks').on_playbooks.verdictConfidenceThreshold, 80)]",
+      "verdictCloseBenign": "[coalesce(steps('playbooks').on_playbooks.verdictCloseBenign, false)]",
       "keyVaultMode": "[if(and(or(or(equals('everything', 'dataplane'), equals('everything', 'dataplane-content'), equals('everything', 'everything')), and(equals('everything', 'custom'), bool('false'))), steps('app').on_app.createAbstractDestination), if(equals(steps('app').on_app.destKeyMode, 'existing'), 'Existing', 'Create'), if(and(steps('playbooks').on_playbooks.deployPlaybooks, equals(steps('playbooks').on_playbooks.apiKeyMode, 'create')), 'Create', if(and(steps('playbooks').on_playbooks.deployPlaybooks, equals(steps('playbooks').on_playbooks.apiKeyMode, 'existing')), 'Existing', 'None')))]",
       "abstractApiKey": "[if(and(or(or(equals('everything', 'dataplane'), equals('everything', 'dataplane-content'), equals('everything', 'everything')), and(equals('everything', 'custom'), bool('false'))), steps('app').on_app.createAbstractDestination), steps('app').on_app.destApiKey, if(and(steps('playbooks').on_playbooks.deployPlaybooks, or(equals(steps('playbooks').on_playbooks.apiKeyMode, 'create'), equals(steps('playbooks').on_playbooks.apiKeyMode, 'existing'))), steps('playbooks').on_playbooks.apiKey, ''))]",
       "keyVaultName": "[if(and(or(or(equals('everything', 'dataplane'), equals('everything', 'dataplane-content'), equals('everything', 'everything')), and(equals('everything', 'custom'), bool('false'))), steps('app').on_app.createAbstractDestination), if(equals(steps('app').on_app.destKeyMode, 'create'), coalesce(steps('app').on_app.destKvNameNew, ''), coalesce(steps('app').on_app.destKvExisting, '')), if(and(steps('playbooks').on_playbooks.deployPlaybooks, equals(steps('playbooks').on_playbooks.apiKeyMode, 'create')), coalesce(steps('playbooks').on_playbooks.kvNameNew, ''), if(and(steps('playbooks').on_playbooks.deployPlaybooks, equals(steps('playbooks').on_playbooks.apiKeyMode, 'existing')), coalesce(steps('playbooks').on_playbooks.kvExisting, ''), '')))]",
